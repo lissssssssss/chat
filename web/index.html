@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>AI 对话助手 - DeepSeek + MCP Demo</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+      background: #0f172a;
+      color: #e5e7eb;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+    header {
+      padding: 16px 24px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.4);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: radial-gradient(circle at top left, #1d4ed8, transparent 60%), #020617;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    header span.badge {
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.7);
+      color: #93c5fd;
+    }
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      max-width: 1200px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    .panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100vh - 120px);
+    }
+    .panel h2 {
+      margin: 0 0 12px;
+      font-size: 14px;
+      color: #9ca3af;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .chat-log {
+      flex: 1;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: radial-gradient(circle at top, rgba(15,23,42,0.9), rgba(15,23,42,0.98));
+      padding: 16px;
+      overflow-y: auto;
+      font-size: 14px;
+    }
+    .msg {
+      margin-bottom: 16px;
+      line-height: 1.6;
+      word-break: break-word;
+    }
+    .msg .role {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #6b7280;
+      margin-bottom: 6px;
+      font-weight: 500;
+    }
+    .msg.user {
+      color: #e5e7eb;
+    }
+    .msg.user .role {
+      color: #60a5fa;
+    }
+    .msg.assistant {
+      color: #e5e7eb;
+    }
+    .msg.assistant .role {
+      color: #34d399;
+    }
+    .msg.thinking {
+      color: #a5b4fc;
+      font-style: italic;
+      padding: 12px;
+      background: rgba(129, 140, 248, 0.1);
+      border-left: 3px solid rgba(129, 140, 248, 0.5);
+      border-radius: 6px;
+      margin-bottom: 12px;
+    }
+    .msg.thinking .role {
+      color: #a5b4fc;
+    }
+    .msg.tool {
+      padding: 12px;
+      background: rgba(45, 212, 191, 0.1);
+      border-left: 3px solid rgba(45, 212, 191, 0.5);
+      border-radius: 6px;
+      margin-bottom: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 13px;
+    }
+    .msg.tool .role {
+      color: #5eead4;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 6px;
+      font-weight: 500;
+    }
+    .msg.tool .content {
+      color: #5eead4;
+      white-space: pre-wrap;
+    }
+    .msg.tool .tool-result-info {
+      color: #86efac;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(45, 212, 191, 0.3);
+    }
+    .msg.tool .tool-result-info.error {
+      color: #fca5a5;
+    }
+    .msg.error {
+      color: #fca5a5;
+      padding: 12px;
+      background: rgba(239, 68, 68, 0.1);
+      border-left: 3px solid rgba(239, 68, 68, 0.5);
+      border-radius: 6px;
+      margin-bottom: 12px;
+    }
+    .msg.error .role {
+      color: #fca5a5;
+    }
+    .msg .content {
+      white-space: pre-wrap;
+    }
+    .msg.streaming::after {
+      content: '▊';
+      animation: blink 1s infinite;
+      color: #60a5fa;
+      margin-left: 2px;
+    }
+    @keyframes blink {
+      0%, 50% { opacity: 1; }
+      51%, 100% { opacity: 0; }
+    }
+    .input-area {
+      margin-top: 16px;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      padding: 12px;
+      background: linear-gradient(135deg, rgba(15,23,42,0.95), rgba(15,23,42,1));
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 70px;
+      max-height: 160px;
+      resize: vertical;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: #e5e7eb;
+      font-family: inherit;
+      font-size: 14px;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: #9ca3af;
+    }
+    .controls-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .controls input[type="text"] {
+      background: rgba(15,23,42,0.8);
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      padding: 4px 10px;
+      font-size: 12px;
+      color: #e5e7eb;
+      outline: none;
+      min-width: 0;
+      width: 250px;
+    }
+    .controls input[type="checkbox"] {
+      vertical-align: middle;
+    }
+    button {
+      border-radius: 999px;
+      border: none;
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      background: linear-gradient(135deg, #1d4ed8, #22c55e);
+      color: white;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 0 0 1px rgba(15,23,42,0.8), 0 6px 18px rgba(34,197,94,0.35);
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: default;
+      box-shadow: none;
+    }
+    .small {
+      font-size: 11px;
+      color: #6b7280;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>
+      AI 对话助手
+      <span class="badge">DeepSeek · SSE · MCP</span>
+    </h1>
+    <div class="small">后端：Go · Gin · DeepSeek API</div>
+  </header>
+
+  <main>
+    <section class="panel">
+      <h2>Conversation</h2>
+      <div id="chatLog" class="chat-log"></div>
+      <div class="input-area">
+        <textarea id="input" placeholder="输入你的问题，例如：帮我获取当前时间... (Enter 发送，Shift+Enter 换行)"></textarea>
+        <div class="controls">
+          <div class="controls-left">
+            <label class="small">
+              MCP Server URL:
+              <input id="mcpUrl" type="text" placeholder="可选，如 http://localhost:3000" value="http://localhost:3000" />
+            </label>
+            <label class="small">
+              <input id="showThinking" type="checkbox" checked /> 显示思考过程
+            </label>
+          </div>
+          <div>
+            <button id="sendBtn">
+              <span id="sendLabel">发送</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const inputEl = document.getElementById('input');
+    const chatLogEl = document.getElementById('chatLog');
+    const sendBtn = document.getElementById('sendBtn');
+    const sendLabel = document.getElementById('sendLabel');
+    const mcpUrlEl = document.getElementById('mcpUrl');
+    const showThinkingEl = document.getElementById('showThinking');
+
+    function appendChat(role, text, extraClass = '', isStreaming = false) {
+      const div = document.createElement('div');
+      div.className = `msg ${extraClass}${isStreaming ? ' streaming' : ''}`;
+      const roleEl = document.createElement('div');
+      roleEl.className = 'role';
+      roleEl.textContent = role;
+      const contentEl = document.createElement('div');
+      contentEl.className = 'content';
+      contentEl.textContent = text;
+      div.appendChild(roleEl);
+      div.appendChild(contentEl);
+      chatLogEl.appendChild(div);
+      chatLogEl.scrollTop = chatLogEl.scrollHeight;
+      return contentEl;
+    }
+
+    function updateLastChat(text, isStreaming = false) {
+      const lastMsg = chatLogEl.lastElementChild;
+      if (lastMsg && lastMsg.querySelector('.content')) {
+        const contentEl = lastMsg.querySelector('.content');
+        contentEl.textContent = text;
+        if (isStreaming) {
+          lastMsg.classList.add('streaming');
+        } else {
+          lastMsg.classList.remove('streaming');
+        }
+        chatLogEl.scrollTop = chatLogEl.scrollHeight;
+      }
+    }
+
+    async function send() {
+      const content = inputEl.value.trim();
+      if (!content) return;
+
+      appendChat('user', content, 'user');
+      inputEl.value = '';
+
+      const mcpUrl = mcpUrlEl.value.trim();
+
+      sendBtn.disabled = true;
+      sendLabel.textContent = '思考中...';
+
+      let assistantContentEl = null;
+      let assistantBuffer = '';
+      let thinkingContentEl = null;
+      let thinkingBuffer = '';
+      const toolCallMap = new Map(); // Map to store tool call elements by ID
+
+      try {
+        const resp = await fetch('/api/v1/chat/stream', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: [{ role: 'user', content }],
+            mcp_server_url: mcpUrl || undefined,
+          }),
+        });
+
+        if (!resp.ok || !resp.body) {
+          appendChat('error', '请求失败: HTTP ' + resp.status, 'error');
+          return;
+        }
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            if (!line.startsWith('data: ')) continue;
+            const data = line.slice(6);
+            if (data === '[DONE]') {
+              if (assistantContentEl) {
+                assistantContentEl.parentElement.classList.remove('streaming');
+              }
+              break;
+            }
+            try {
+              const event = JSON.parse(data);
+              handleEvent(event);
+            } catch (e) {
+              console.error('parse error', e, data);
+            }
+          }
+        }
+
+        function handleEvent(evt) {
+          switch (evt.type) {
+            case 'message_start': {
+              // 开始新的消息记录
+              assistantBuffer = '';
+              assistantContentEl = null;
+              break;
+            }
+            case 'message': {
+              const text = String(evt.content || '');
+              assistantBuffer += text;
+              if (!assistantContentEl) {
+                assistantContentEl = appendChat('assistant', assistantBuffer, 'assistant', true);
+              } else {
+                updateLastChat(assistantBuffer, true);
+              }
+              break;
+            }
+            case 'message_end': {
+              // 消息结束，移除流式动画
+              if (assistantContentEl) {
+                assistantContentEl.parentElement.classList.remove('streaming');
+              }
+              break;
+            }
+            case 'thinking_start': {
+              // 开始新的思考记录
+              if (!showThinkingEl.checked) return;
+              thinkingBuffer = '';
+              thinkingContentEl = null;
+              break;
+            }
+            case 'thinking': {
+              if (!showThinkingEl.checked) return;
+              const thinkingText = String(evt.content || '');
+              thinkingBuffer += thinkingText;
+              if (!thinkingContentEl) {
+                // 创建新的思考记录 div
+                thinkingContentEl = appendChat('thinking', thinkingBuffer, 'thinking', true);
+              } else {
+                // 更新现有的思考记录
+                updateLastChat(thinkingBuffer, true);
+              }
+              break;
+            }
+            case 'thinking_end': {
+              // 思考结束，移除流式动画
+              if (thinkingContentEl) {
+                thinkingContentEl.parentElement.classList.remove('streaming');
+              }
+              thinkingContentEl = null;
+              thinkingBuffer = '';
+              break;
+            }
+            case 'tool_call': {
+              // tool_call 事件：像 thinking_start 一样创建一个用于展示 tool_call 内容的 div
+              const c = evt.content || {};
+              const toolCallId = c.id || ''; // tool_call_id，用于后续 tool_result 匹配（因为一次对话可能会有多个 tool_call）
+              const toolName = c.name || 'unknown';
+              const args = c.arguments || {};
+              const argsStr = args && Object.keys(args).length > 0 
+                ? JSON.stringify(args, null, 2)
+                : '无参数';
+              
+              // 格式化 tool_call 的显示内容
+              const toolCallText = `调用工具: ${toolName}\n参数:\n${argsStr}`;
+              
+              // 通过 id 查找是否已存在（避免重复创建同一个 tool_call）
+              let toolCallEntry = null;
+              if (toolCallId) {
+                toolCallEntry = toolCallMap.get(toolCallId);
+                if (toolCallEntry && toolCallEntry.contentEl) {
+                  // 已经存在，更新内容（可能是流式更新）
+                  toolCallEntry.contentEl.textContent = toolCallText;
+                  toolCallEntry.toolName = toolName;
+                  chatLogEl.scrollTop = chatLogEl.scrollHeight;
+                  break;
+                }
+              }
+              
+              // 如果不存在，使用 appendChat 创建新的 div（类似 thinking_start 创建 thinking div 的方式）
+              const contentEl = appendChat('tool_call', toolCallText, 'tool', true);
+              
+              // 获取创建的 div 元素
+              const toolDiv = contentEl.parentElement;
+              if (toolCallId) {
+                toolDiv.setAttribute('data-tool-id', toolCallId);
+              }
+              
+              // 创建结果区域（用于 tool_result 填充）
+              const resultInfoEl = document.createElement('div');
+              resultInfoEl.className = 'tool-result-info';
+              resultInfoEl.textContent = '执行中...';
+              toolDiv.appendChild(resultInfoEl);
+              
+              // 存储到 Map 中，使用 tool_call_id 作为 key（用于 tool_result 按 id 匹配）
+              toolCallEntry = {
+                element: toolDiv,
+                contentEl: contentEl,
+                resultInfo: resultInfoEl,
+                toolName: toolName
+              };
+              
+              if (toolCallId) {
+                toolCallMap.set(toolCallId, toolCallEntry);
+              } else {
+                // 如果没有 tool_call_id，使用临时 key（不应该发生，但作为兜底）
+                const tempKey = `temp_${Date.now()}_${Math.random()}`;
+                toolCallMap.set(tempKey, toolCallEntry);
+              }
+              
+              break;
+            }
+            case 'tool_result': {
+              // tool_result 事件：对 tool_call 创建的 div 填充执行结果（按 id 匹配，因为一次对话可能调用了多个 tool）
+              const c = evt.content || {};
+              const toolCallId = c.id || ''; // 使用 id 字段（对应 tool_call_id），用于匹配 tool_call 创建的 div
+              const toolName = c.tool_name || 'unknown';
+              
+              // 通过 id 查找对应的 tool_call div（必须通过 id 匹配，因为一次对话可能调用了多个 tool）
+              let toolCallEntry = null;
+              if (toolCallId) {
+                toolCallEntry = toolCallMap.get(toolCallId);
+              }
+              
+              // 如果通过 id 找不到，尝试通过 tool_name 查找最近的一个未完成的 tool_call（兜底逻辑）
+              if (!toolCallEntry) {
+                let matchedEntries = [];
+                for (const [id, entry] of toolCallMap.entries()) {
+                  // 跳过临时 key
+                  if (id.startsWith('temp_') || id.startsWith('pending_')) continue;
+                  if (entry.toolName === toolName && entry.resultInfo && entry.resultInfo.textContent === '执行中...') {
+                    matchedEntries.push({ id, entry });
+                  }
+                }
+                // 选择最后一个（最近添加的）
+                if (matchedEntries.length > 0) {
+                  toolCallEntry = matchedEntries[matchedEntries.length - 1].entry;
+                  console.warn(`Tool result matched by tool_name "${toolName}" instead of id "${toolCallId}"`);
+                }
+              }
+              
+              if (toolCallEntry && toolCallEntry.resultInfo) {
+                // 移除流式动画
+                if (toolCallEntry.element) {
+                  toolCallEntry.element.classList.remove('streaming');
+                }
+                
+                // 更新 tool_call 对应的 div 中的结果信息（按 id 匹配填充结果）
+                const resultInfoEl = toolCallEntry.resultInfo;
+                if (c.error) {
+                  resultInfoEl.className = 'tool-result-info error';
+                  resultInfoEl.innerHTML = `<strong>执行失败:</strong><pre style="margin: 4px 0; white-space: pre-wrap;">${c.error}</pre>`;
+                } else {
+                  resultInfoEl.className = 'tool-result-info';
+                  const resultStr = typeof c.result === 'object'
+                    ? JSON.stringify(c.result, null, 2)
+                    : String(c.result || '');
+                  resultInfoEl.innerHTML = `<strong>返回结果:</strong><pre style="margin: 4px 0; white-space: pre-wrap;">${resultStr}</pre>`;
+                }
+                chatLogEl.scrollTop = chatLogEl.scrollHeight;
+              } else {
+                // 如果找不到对应的 tool_call，创建一个新的工具结果项（兜底逻辑）
+                console.warn(`Tool result for "${toolName}" (id: "${toolCallId}") not found, creating fallback entry`);
+                if (c.error) {
+                  appendChat('tool_result', `工具 ${toolName} 执行失败:\n${c.error}`, 'error');
+                } else {
+                  const resultStr = typeof c.result === 'object'
+                    ? JSON.stringify(c.result, null, 2)
+                    : String(c.result || '');
+                  appendChat('tool_result', `工具 ${toolName} 返回结果:\n${resultStr}`, 'error');
+                }
+              }
+              break;
+            }
+          }
+        }
+      } catch (err) {
+        console.error(err);
+        appendChat('error', String(err), 'error');
+      } finally {
+        sendBtn.disabled = false;
+        sendLabel.textContent = '发送';
+        // 确保所有流式动画都已移除（如果事件没有正确发送 end 事件）
+        if (assistantContentEl) {
+          assistantContentEl.parentElement.classList.remove('streaming');
+        }
+        if (thinkingContentEl) {
+          thinkingContentEl.parentElement.classList.remove('streaming');
+        }
+      }
+    }
+
+    sendBtn.addEventListener('click', () => send());
+
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        send();
+      }
+    });
+  </script>
+</body>
+</html>
