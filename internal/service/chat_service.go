@@ -77,11 +77,10 @@ func (s *ChatService) StreamChat(ctx context.Context, req *chatmodel.ChatRequest
 
 		// 获取工具列表
 		var tools []tool.BaseTool
-		var toolCallIDMap map[string]string // 存储 tool_name -> tool_call_id 的映射（用于在 InvokableRun 中查找）
 		if activeMCPClient != nil {
 			mcpTools, err := activeMCPClient.GetTools(ctx)
 			if err == nil && len(mcpTools) > 0 {
-				tools, toolCallIDMap = s.convertMCPToolsToEinoTools(ctx, mcpTools, activeMCPClient, eventChan)
+				tools = s.convertMCPToolsToEinoTools(ctx, mcpTools, activeMCPClient, eventChan)
 			}
 		}
 
@@ -186,14 +185,7 @@ func (s *ChatService) StreamChat(ctx context.Context, req *chatmodel.ChatRequest
 
 					// 处理工具调用
 					// 注意：tool_call 和 tool_result 事件现在在 mcpToolWrapper.InvokableRun 中处理
-					// 这里只需要更新 toolCallIDMap，以便 InvokableRun 可以查找 tool_call_id
-					if len(msg.ToolCalls) > 0 {
-						for _, tc := range msg.ToolCalls {
-							if tc.Function.Name != "" && toolCallIDMap != nil {
-								toolCallIDMap[tc.Function.Name] = tc.ID
-							}
-						}
-					}
+					// tool_call_id 会通过 context 传递给 InvokableRun，无需在这里处理
 
 					// 处理消息内容（流式增量）
 					hasContent := msg.Content != ""
@@ -239,14 +231,7 @@ func (s *ChatService) StreamChat(ctx context.Context, req *chatmodel.ChatRequest
 
 				// 处理工具调用
 				// 注意：tool_call 事件现在在 mcpToolWrapper.InvokableRun 中处理
-				// 这里只需要更新 toolCallIDMap，以便 InvokableRun 可以查找 tool_call_id
-				if len(msg.ToolCalls) > 0 {
-					for _, tc := range msg.ToolCalls {
-						if tc.Function.Name != "" && toolCallIDMap != nil {
-							toolCallIDMap[tc.Function.Name] = tc.ID
-						}
-					}
-				}
+				// tool_call_id 会通过 context 传递给 InvokableRun，无需在这里处理
 
 				// 处理消息内容
 				if msg.Content != "" {
@@ -283,12 +268,10 @@ func (s *ChatService) convertMessages(msgs []chatmodel.Message) []*schema.Messag
 	return out
 }
 
-// mcpToolWrapper 实现 tool.InvokableTool 接口，包装 MCP 工具
 type mcpToolWrapper struct {
-	mcpTool       mcp.Tool
-	mcpClient     *mcp.Client
-	eventChan     chan<- *StreamEvent
-	toolCallIDMap map[string]string // 存储 tool_name -> tool_call_id 的映射
+	mcpTool   mcp.Tool
+	mcpClient *mcp.Client
+	eventChan chan<- *StreamEvent
 }
 
 // Info 返回工具信息
@@ -311,12 +294,19 @@ func (w *mcpToolWrapper) Info(ctx context.Context) (*schema.ToolInfo, error) {
 // InvokableRun 执行工具调用
 // 在这里处理 tool_call 和 tool_result 事件的发送
 func (w *mcpToolWrapper) InvokableRun(ctx context.Context, argumentsInJSON string, opts ...tool.Option) (string, error) {
-	// 从 toolCallIDMap 中获取 tool_call_id（通过 tool_name 查找）
+	// 从 ctx 中获取 tool_call_id
 	var toolCallID string
-	if w.toolCallIDMap != nil {
-		if id, ok := w.toolCallIDMap[w.mcpTool.Name]; ok {
-			toolCallID = id
+	address := compose.GetCurrentAddress(ctx)
+
+	for _, segment := range address {
+		if segment.Type == compose.AddressSegmentTool && segment.ID == w.mcpTool.Name {
+			toolCallID = segment.ID
+			break
 		}
+	}
+
+	if toolCallID == "" {
+		return "", fmt.Errorf("tool call id not found")
 	}
 
 	// 解析参数
@@ -382,19 +372,16 @@ func (w *mcpToolWrapper) InvokableRun(ctx context.Context, argumentsInJSON strin
 }
 
 // convertMCPToolsToEinoTools 将 MCP tools 转换为 Eino 的 InvokableTool 格式
-// 返回 tools 列表和 toolCallIDMap（用于在 InvokableRun 中查找 tool_call_id）
-func (s *ChatService) convertMCPToolsToEinoTools(ctx context.Context, mcpTools []mcp.Tool, mcpClient *mcp.Client, eventChan chan<- *StreamEvent) ([]tool.BaseTool, map[string]string) {
+func (s *ChatService) convertMCPToolsToEinoTools(ctx context.Context, mcpTools []mcp.Tool, mcpClient *mcp.Client, eventChan chan<- *StreamEvent) []tool.BaseTool {
 	einoTools := make([]tool.BaseTool, 0, len(mcpTools))
-	toolCallIDMap := make(map[string]string) // 存储 tool_name -> tool_call_id 的映射
 
 	for _, t := range mcpTools {
 		wrapper := &mcpToolWrapper{
-			mcpTool:       t,
-			mcpClient:     mcpClient,
-			eventChan:     eventChan,
-			toolCallIDMap: toolCallIDMap,
+			mcpTool:   t,
+			mcpClient: mcpClient,
+			eventChan: eventChan,
 		}
 		einoTools = append(einoTools, wrapper)
 	}
-	return einoTools, toolCallIDMap
+	return einoTools
 }
